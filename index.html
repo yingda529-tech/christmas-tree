@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#06111c" />
+    <link rel="icon" type="image/png" href="./favicon.png" />
+    <meta name="description" content="在极光下点亮你的圣诞树，收藏属于你的冬夜回忆。" />
+    <title>Merry Christmas</title>
+    <script type="module" crossorigin src="./assets/index-Cg_oghAg.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-auIkoduB.css">
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      // 摄像头兜底：主摄像头失败时自动尝试其它摄像头，并把真实错误显示在页面顶部
+      (function () {
+        var box = document.createElement('div');
+        box.style.cssText =
+          'position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:99999;' +
+          'background:rgba(127,29,29,.94);color:#fff;padding:10px 16px;border-radius:12px;' +
+          'font:13px/1.6 system-ui,-apple-system,"Microsoft YaHei";max-width:78vw;display:none;' +
+          'box-shadow:0 6px 24px rgba(0,0,0,.35)';
+        function mount() { if (document.body && !box.parentNode) document.body.appendChild(box); }
+        function tell(msg) { mount(); box.textContent = msg; box.style.display = 'block'; }
+        function hide() { box.style.display = 'none'; }
+        document.addEventListener('DOMContentLoaded', mount);
+        setTimeout(mount, 0);
+
+        var md = navigator.mediaDevices;
+        if (!md || !md.getUserMedia) {
+          tell('这台浏览器不支持摄像头访问');
+          return;
+        }
+
+        var TIPS = {
+          NotAllowedError: '摄像头权限被拒绝。点地址栏左侧的摄像头图标 →「允许」，然后刷新页面（Chrome 设置 → 隐私和安全性 → 网站设置 → 摄像头，也能改 127.0.0.1 的授权）。',
+          PermissionDeniedError: '摄像头权限被拒绝，请在地址栏左侧的摄像头图标处改为「允许」，然后刷新。',
+          NotFoundError: '没有检测到可用的摄像头设备。',
+          DevicesNotFoundError: '没有检测到可用的摄像头设备。',
+          NotReadableError: '摄像头被别的程序或网页占用了（比如另一个手势页面还开着）。关掉它们再点重试。',
+          TrackStartError: '摄像头启动失败，可能被其它程序占用，关掉其它用摄像头的软件再试。',
+          OverconstrainedError: '摄像头不支持请求的参数，已尝试自动换一个摄像头。',
+          SecurityError: '安全限制：必须通过 http://127.0.0.1 或 https 打开，不能直接双击 html。',
+          AbortError: '摄像头启动被中断，请重试。'
+        };
+
+        var raw = md.getUserMedia.bind(md);
+
+        async function tryOthers() {
+          var list = [];
+          try {
+            var devs = await md.enumerateDevices();
+            list = devs.filter(function (d) { return d.kind === 'videoinput' && d.deviceId; });
+          } catch (e) {}
+          for (var i = 0; i < list.length; i++) {
+            try {
+              var s = await raw({
+                video: { deviceId: { exact: list[i].deviceId }, width: { ideal: 640 }, height: { ideal: 480 } },
+                audio: false
+              });
+              window.__camFixed = list[i].label || ('摄像头 ' + (i + 1));
+              return s;
+            } catch (e2) {
+              window.__camLastTry = e2 && e2.name;
+            }
+          }
+          return null;
+        }
+
+        async function patchedGetUserMedia(constraints) {
+          try {
+            var s = await raw(constraints);
+            if (window.__camFixed) {
+              tell('主摄像头不可用，已自动切换到「' + window.__camFixed + '」');
+              setTimeout(hide, 2500);
+            } else {
+              hide();
+            }
+            window.__camOk = true;
+            return s;
+          } catch (err) {
+            window.__camError = { name: err && err.name, message: err && err.message };
+            if (err && (err.name === 'NotReadableError' || err.name === 'AbortError' ||
+                        err.name === 'OverconstrainedError' || err.name === 'TrackStartError')) {
+              var alt = await tryOthers();
+              if (alt) {
+                tell('主摄像头不可用，已自动切换到「' + (window.__camFixed || '另一个摄像头') + '」');
+                setTimeout(hide, 2500);
+                return alt;
+              }
+            }
+            var tip = TIPS[err && err.name] || ('摄像头启动失败：' + (err && err.name) + ' ' + (err && err.message));
+            if (window.__camLastTry) tip += '（自动切换也失败：' + window.__camLastTry + '）';
+            tell(tip);
+            throw err;
+          }
+        }
+
+        try {
+          Object.defineProperty(md, 'getUserMedia', {
+            value: patchedGetUserMedia,
+            configurable: true,
+            writable: true
+          });
+          window.__camPatch = 'ok';
+        } catch (e) {
+          window.__camPatch = String(e);
+        }
+      })();
+    </script>
+    <script>
+      // 预览模式：?preview=1 自动进入场景，方便截图核对
+      (function () {
+        if (!/[?&]preview=1/.test(location.search)) return;
+        var done = false, n = 0;
+        var t = setInterval(function () {
+          if (done || n++ > 60) { clearInterval(t); return; }
+          var bs = document.querySelectorAll('button');
+          for (var i = 0; i < bs.length; i++) {
+            if (/跳过|进入/.test(bs[i].textContent || '')) { bs[i].click(); done = true; clearInterval(t); return; }
+          }
+        }, 250);
+      })();
+    </script>
+    <script>
+      // 调试：?debug=1 时把运行时错误显示在左下角，方便排查（正常使用不受影响）
+      (function () {
+        if (!/[?&]debug=1/.test(location.search)) return;
+        var box = document.createElement('pre');
+        box.style.cssText =
+          'position:fixed;left:8px;bottom:8px;z-index:99999;max-width:90vw;max-height:42vh;overflow:auto;' +
+          'background:rgba(120,20,20,.92);color:#fff;font:12px/1.5 ui-monospace,monospace;padding:8px;' +
+          'border-radius:8px;white-space:pre-wrap;display:none';
+        function mount() { if (document.body && !box.parentNode) document.body.appendChild(box); }
+        setTimeout(mount, 0);
+        function show(t) {
+          mount();
+          box.textContent = (box.textContent ? box.textContent + '\n' : '') + t;
+          box.style.display = 'block';
+        }
+        window.addEventListener('error', function (e) {
+          show('ERR ' + e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno);
+        });
+        window.addEventListener('unhandledrejection', function (e) {
+          var r = e.reason;
+          show('REJ ' + ((r && (r.stack || r.message)) || r));
+        });
+      })();
+    </script>
+    <script src="./share/export.js" defer></script>
+  </body>
+</html>
