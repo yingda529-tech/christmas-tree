@@ -28,34 +28,41 @@
     for (var i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
     return new Blob([bytes], { type: 'image/jpeg' });
   }
-  function withStore(mode, fn) {
-    var req;
-    try { req = indexedDB.open('christmas-tree', 1); } catch (e) { return; }
-    req.onupgradeneeded = function () {
-      if (!req.result.objectStoreNames.contains('gallery')) {
-        req.result.createObjectStore('gallery', { keyPath: 'id' });
-      }
-    };
-    req.onerror = function () {};
-    req.onsuccess = function () {
-      var db = req.result;
-      if (!db.objectStoreNames.contains('gallery')) { db.close(); return; }
-      var tx = db.transaction('gallery', mode);
-      fn(tx.objectStore('gallery'));
-      tx.oncomplete = function () { db.close(); };
-      tx.onerror = function () { db.close(); };
-    };
-  }
-  withStore('readonly', function (st) {
-    var c = st.count();
-    c.onsuccess = function () {
-      if (c.result > 0) return;
-      withStore('readwrite', function (st2) {
-        for (var i = 0; i < MEDALS.length; i++) {
-          try { st2.put({ id: 'xmas-seed-' + i, name: '手写留言 ' + (i + 1), blob: b64ToBlob(MEDALS[i]) }); } catch (e) {}
+  // 场景脚本会等这个 Promise 完成后再启动，避免"照片还没写进相册，页面已经渲染"的竞态
+  window.__seedPromise = new Promise(function (resolve) {
+    var done = false;
+    function finish() { if (done) return; done = true; try { resolve(true); } catch (e) {} }
+    setTimeout(finish, 2500); // 兜底：无论相册是否成功，2.5 秒后一定启动场景
+
+    function seed() {
+      var req;
+      try { req = indexedDB.open('christmas-tree', 1); } catch (e) { finish(); return; }
+      req.onupgradeneeded = function () {
+        if (!req.result.objectStoreNames.contains('gallery')) {
+          req.result.createObjectStore('gallery', { keyPath: 'id' });
         }
-      });
-    };
+      };
+      req.onerror = function () { finish(); };
+      req.onsuccess = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains('gallery')) { db.close(); finish(); return; }
+        var rd = db.transaction('gallery', 'readonly');
+        var c = rd.objectStore('gallery').count();
+        c.onerror = function () { db.close(); finish(); };
+        c.onsuccess = function () {
+          if (c.result > 0) { db.close(); finish(); return; }
+          var tx = db.transaction('gallery', 'readwrite');
+          var st = tx.objectStore('gallery');
+          for (var i = 0; i < MEDALS.length; i++) {
+            try { st.put({ id: 'xmas-seed-' + i, name: '手写留言 ' + (i + 1), blob: b64ToBlob(MEDALS[i]) }); } catch (e) {}
+          }
+          tx.oncomplete = function () { db.close(); finish(); };
+          tx.onerror = function () { db.close(); finish(); };
+          tx.onabort = function () { db.close(); finish(); };
+        };
+      };
+    }
+    seed();
   });
 
   /* ---- 3. 手写留言查看器 ---- */
