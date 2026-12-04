@@ -311,6 +311,11 @@
   function mount() {
     if (document.getElementById('__export_btn')) return;
 
+    // 只在本地版显示：公网分享页上不该出现这个按钮
+    var host = location.hostname;
+    var isLocal = location.protocol === 'file:' || host === '127.0.0.1' || host === 'localhost' || host === '';
+    if (!isLocal) return;
+
     var style = document.createElement('style');
     style.textContent = [
       '#__export_btn{position:fixed;left:32px;top:250px;z-index:60;',
